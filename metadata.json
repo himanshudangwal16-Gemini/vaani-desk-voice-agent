@@ -1,0 +1,6 @@
+{
+  "name": "VaaniDesk",
+  "description": "Real-time bilingual telecom customer and frontline voice agent with Gemini Live audio, function calling, staff approval guardrails, and ROI analytics.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

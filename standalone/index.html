@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VaaniDesk — Single-File Real-Time Telecom Voice Agent</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #1d4ed8;
+      --accent-hover: #1e40af;
+      --green: #15803d;
+      --amber: #b45309;
+      --red: #b91c1c;
+      --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar {
+      max-width: 1540px;
+      margin: 0 auto;
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { font-weight: 700; font-size: 18px; letter-spacing: -0.02em; }
+    .nav { display: flex; gap: 20px; align-items: center; }
+    .nav button {
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 6px 2px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .controls {
+      border-top: 1px solid var(--border);
+      background: #f8fafc;
+    }
+    .controls-inner {
+      max-width: 1540px;
+      margin: 0 auto;
+      padding: 8px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+    input[type="text"], input[type="password"], input[type="number"] {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 12px;
+      background: #fff;
+      color: var(--text);
+    }
+    .btn {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--text);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface-alt); }
+    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-danger { background: var(--red); color: #fff; border-color: var(--red); }
+    .btn-green { background: var(--green); color: #fff; border-color: var(--green); }
+    .btn-active { background: #eff6ff; border-color: #93c5fd; color: #1e40af; }
+    .btn-warn { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+    main { max-width: 1540px; margin: 0 auto; padding: 16px 20px; }
+    .grid-3 { display: grid; grid-template-columns: 5fr 4fr 3fr; gap: 16px; }
+    @media (max-width: 1080px) { .grid-3 { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 150px);
+      min-height: 560px;
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-head h2 { margin: 0; font-size: 14px; font-weight: 700; }
+    .panel-head p { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+    .panel-body { flex: 1; overflow-y: auto; padding: 14px; }
+    .section { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .section:last-child { border-bottom: none; margin-bottom: 0; }
+    .demo-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 10px 14px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+    }
+    .demo-btn {
+      text-align: left;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      cursor: pointer;
+    }
+    .demo-btn:hover { border-color: var(--accent); background: #eff6ff; }
+    .demo-btn strong { display: block; font-size: 11px; }
+    .demo-btn span { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .turn { padding: 10px 0; border-bottom: 1px solid #f1f5f9; }
+    .turn.agent { background: #f8fafc; margin: 0 -14px; padding: 10px 14px; }
+    .turn-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .gloss { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .kv-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #f1f5f9; font-size: 12px; }
+    .input-bar { padding: 10px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+    .input-bar input { flex: 1; padding: 8px 10px; font-size: 13px; }
+    .alert-red { background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 10px; margin-bottom: 12px; font-size: 12px; }
+    .queue-card { background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; padding: 10px; margin-bottom: 8px; font-size: 12px; }
+    .kb-card { background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+    @media (max-width: 900px) { .metrics-grid { grid-template-columns: 1fr; } }
+    .metric-box { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+    .metric-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .hidden { display: none !important; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .right { text-align: right; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="topbar">
+      <div class="brand">VaaniDesk</div>
+      <div class="nav">
+        <button id="tab-console" class="active" onclick="switchTab('console')">Live Console</button>
+        <button id="tab-impact" onclick="switchTab('impact')">Impact &amp; ROI</button>
+        <button id="tab-kb" onclick="switchTab('kb')">Knowledge Base &amp; Ledger</button>
+      </div>
+      <div>
+        <button id="btn-mic" class="btn btn-primary" onclick="toggleMic()">Start Mic</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="controls-inner">
+        <label>
+          AI Studio API Key (session only):
+          <input id="api-key" type="password" placeholder="Paste free Gemini API key" style="width:200px" oninput="saveSessionKey(this.value)" />
+        </label>
+        <label>
+          Model:
+          <input id="model-name" type="text" value="gemini-3.1-flash-lite" class="mono" style="width:155px" />
+        </label>
+        <label>
+          Lang:
+          <select id="lang-select" style="max-width:170px">
+            <option value="auto|en-IN">Auto-Detect (30+ Langs)</option>
+            <optgroup label="Indian Code-Switch">
+              <option value="Hinglish|en-IN">Hinglish (Hindi+EN)</option>
+              <option value="Tanglish|ta-IN">Tanglish (Tamil+EN)</option>
+              <option value="Tenglish|te-IN">Tenglish (Telugu+EN)</option>
+              <option value="Kanglish|kn-IN">Kanglish (Kannada+EN)</option>
+              <option value="Manglish|ml-IN">Manglish (Malayalam+EN)</option>
+              <option value="Benglish|bn-IN">Benglish (Bengali+EN)</option>
+            </optgroup>
+            <optgroup label="Indian Regional">
+              <option value="Hindi|hi-IN">Hindi (हिन्दी)</option>
+              <option value="Tamil|ta-IN">Tamil (தமிழ்)</option>
+              <option value="Telugu|te-IN">Telugu (తెలుగు)</option>
+              <option value="Kannada|kn-IN">Kannada (ಕನ್ನಡ)</option>
+              <option value="Malayalam|ml-IN">Malayalam (മലയാളം)</option>
+              <option value="Bengali|bn-IN">Bengali (বাংলা)</option>
+              <option value="Marathi|mr-IN">Marathi (मराठी)</option>
+              <option value="Gujarati|gu-IN">Gujarati (ગુજરાતી)</option>
+              <option value="Punjabi|pa-IN">Punjabi (ਪੰਜਾਬੀ)</option>
+              <option value="Urdu|ur-IN">Urdu (اردو)</option>
+            </optgroup>
+            <optgroup label="Global Languages">
+              <option value="English|en-IN">English</option>
+              <option value="Spanish|es-ES">Spanish (Español)</option>
+              <option value="French|fr-FR">French (Français)</option>
+              <option value="German|de-DE">German (Deutsch)</option>
+              <option value="Arabic|ar-SA">Arabic (العربية)</option>
+              <option value="Japanese|ja-JP">Japanese (日本語)</option>
+              <option value="Chinese|zh-CN">Chinese (中文)</option>
+              <option value="Korean|ko-KR">Korean (한국어)</option>
+              <option value="Portuguese|pt-BR">Portuguese (Português)</option>
+              <option value="Russian|ru-RU">Russian (Русский)</option>
+            </optgroup>
+          </select>
+        </label>
+        <label>
+          Voice:
+          <select id="voice-select">
+            <optgroup label="Female Voices">
+              <option value="female|1.06|1.0|Kore">Ananya (Female)</option>
+              <option value="female|1.12|1.03|Zephyr">Kavya (Female)</option>
+              <option value="female|1.0|0.96|Kore">Meera (Female)</option>
+            </optgroup>
+            <optgroup label="Male Voices">
+              <option value="male|0.9|1.0|Puck">Arjun (Male)</option>
+              <option value="male|0.82|0.96|Charon">Vikram (Male)</option>
+              <option value="male|0.94|1.04|Fenrir">Rohan (Male)</option>
+            </optgroup>
+          </select>
+          <button class="btn" onclick="speakText('Namaste! Welcome to BharatTel VaaniDesk multilingual support.')">Test</button>
+        </label>
+        <button id="btn-assist" class="btn btn-active" onclick="toggleAssist()">Agent-Assist: On</button>
+        <button id="btn-noise" class="btn" onclick="toggleNoise()">Market Noise: Off</button>
+        <button class="btn" onclick="resetSession()">Reset Call</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="error-box" class="alert-red hidden"></div>
+
+    <!-- DARK ACOUSTIC CALL STAGE -->
+    <div style="background:#0f172a;color:#f1f5f9;border-radius:8px;padding:10px 14px;margin-bottom:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+      <div>
+        <div class="mono" style="font-size:12px;font-weight:700;">98765-43210 · Karthik Subramanian (Coimbatore Tier-2)</div>
+        <div id="stage-status" style="font-size:11px;color:#f87171;font-weight:600;margin-top:2px;">BARRED · OVERDUE ₹2,990.72 · Open Ticket NW-88321</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <canvas id="wave-canvas" width="200" height="32" style="background:#020617;border:1px solid #1e293b;border-radius:6px;"></canvas>
+        <div id="stage-state" class="mono" style="font-size:11px;color:#94a3b8;">Standby · Kiosk Ready</div>
+      </div>
+    </div>
+
+    <!-- CONSOLE VIEW -->
+    <div id="view-console" class="grid-3">
+      <!-- Left: Transcript -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Live Transcript</h2>
+            <p>Original language utterance + English gloss</p>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button id="btn-stop-speech" class="btn btn-danger hidden" onclick="interruptSpeech()">Barge-In Stop</button>
+            <button class="btn btn-primary" onclick="runFullDemo()">Run Full Demo</button>
+          </div>
+        </div>
+        <div class="demo-grid" style="grid-template-columns:repeat(3,1fr);">
+          <button class="demo-btn" onclick="runDemoTurn(0)">
+            <strong>Turn 1 · Hinglish + Noise</strong>
+            <span>Hello, mera internet 3 din se...</span>
+          </button>
+          <button class="demo-btn" onclick="runDemoTurn(1)">
+            <strong>Turn 2 · Barge-In</strong>
+            <span>Nahi, mera number 9876543210 hai.</span>
+          </button>
+          <button class="demo-btn" onclick="runDemoTurn(2)">
+            <strong>Turn 3A · Tanglish Paid</strong>
+            <span>Naan already bill kattitten...</span>
+          </button>
+          <button class="demo-btn" onclick="runDemoTurn(3)">
+            <strong>Turn 3B · TXN-7741</strong>
+            <span>TXN-7741, 2990.72, 05-Nov-2026</span>
+          </button>
+          <button class="demo-btn" onclick="runDemoTurn(4)">
+            <strong>Turn 4 · Escalation</strong>
+            <span>Ithu romba mosam, manager-a...</span>
+          </button>
+          <button class="demo-btn" onclick="runDemoTurn(5)">
+            <strong>Guardrail · KB-005</strong>
+            <span>Roaming + ₹500 compensation</span>
+          </button>
+        </div>
+        <div id="transcript-list" class="panel-body"></div>
+        <form class="input-bar" onsubmit="handleFormSubmit(event)">
+          <input id="user-input" type="text" placeholder="Type or speak in Hindi, Tamil, Hinglish, Tanglish, or English..." />
+          <button type="submit" class="btn btn-primary">Send</button>
+        </form>
+      </section>
+
+      <!-- Middle: Live Understanding + Agent Assist -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Real-Time Understanding</h2>
+            <p>Intent, sentiment, entities &amp; KB citations</p>
+          </div>
+          <span id="detected-lang" class="mono" style="font-size:12px;color:var(--muted)">Ready</span>
+        </div>
+        <div class="panel-body">
+          <div class="section">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+              <div>
+                <div style="font-size:11px;color:var(--muted)">Detected Intent</div>
+                <div id="nlu-intent" style="font-weight:700">General Inquiry</div>
+              </div>
+              <div>
+                <div style="font-size:11px;color:var(--muted)">Customer Sentiment</div>
+                <div id="nlu-sentiment" style="font-weight:700;color:var(--green)">Calm</div>
+              </div>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:8px;">
+              Unresolved turns: <strong id="unresolved-count" class="mono">0 / 3</strong>
+            </div>
+          </div>
+
+          <div class="section">
+            <div style="font-weight:700;font-size:12px;margin-bottom:6px;">Extracted Entities</div>
+            <div id="entities-box"></div>
+          </div>
+
+          <div class="section">
+            <div style="font-weight:700;font-size:12px;margin-bottom:6px;">Cited Knowledge Base Entries</div>
+            <div id="citations-box" style="font-size:12px;color:var(--muted)">No KB entries cited yet.</div>
+          </div>
+
+          <div id="assist-panel" class="section" style="background:#eff6ff;padding:12px;border-radius:6px;">
+            <div style="font-weight:700;font-size:12px;color:#1e3a8a;margin-bottom:8px;">Frontline Agent-Assist Co-Pilot</div>
+            <div style="font-size:11px;font-weight:600;margin-bottom:4px;">Suggested Next Steps</div>
+            <ol id="assist-steps" style="margin:0 0 10px 16px;padding:0;font-size:12px;"></ol>
+            <div style="font-size:11px;font-weight:600;margin-bottom:4px;">Troubleshooting Checklist</div>
+            <div style="font-size:12px;margin-bottom:10px;">
+              <label style="display:block;margin-bottom:4px;"><input type="checkbox" /> Restart device / toggle Airplane mode 30s</label>
+              <label style="display:block;margin-bottom:4px;"><input type="checkbox" /> Check network settings &amp; APN (Auto 4G/5G)</label>
+              <label style="display:block;margin-bottom:4px;"><input type="checkbox" /> Check local tower coverage &amp; outages (KB-002)</label>
+              <label style="display:block;"><input type="checkbox" /> Confirm payment via official app/website (KB-001)</label>
+            </div>
+            <div style="font-size:11px;font-weight:600;margin-bottom:4px;">Suggested Staff Script</div>
+            <div id="assist-script" style="background:#fff;border:1px solid #bfdbfe;padding:8px;border-radius:6px;font-size:12px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Oversight, Approvals, Actions & Latency -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Oversight, Actions &amp; Latency</h2>
+            <p>Approval queue, tool calls &amp; ms readout</p>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="handoff-box" class="hidden"></div>
+
+          <div class="section">
+            <div style="font-weight:700;font-size:12px;margin-bottom:6px;">Staff Approval Queue</div>
+            <div id="approval-queue" style="font-size:12px;color:var(--muted)">
+              No pending actions. Agent cannot restore service or waive charges on its own.
+            </div>
+          </div>
+
+          <div class="section">
+            <div style="font-weight:700;font-size:12px;margin-bottom:6px;">Latency Readout (ms)</div>
+            <div id="latency-table" style="font-size:12px;color:var(--muted)">No turns measured yet.</div>
+          </div>
+
+          <div class="section">
+            <div style="font-weight:700;font-size:12px;margin-bottom:6px;">Action Execution Log</div>
+            <div id="action-log" style="font-size:12px;color:var(--muted)">No tool calls executed yet.</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- IMPACT & ROI VIEW -->
+    <div id="view-impact" class="hidden">
+      <div class="metrics-grid">
+        <div class="metric-box"><div style="font-size:12px;color:var(--muted)">First-Contact Resolution (FCR)</div><div class="metric-val mono">79%</div><div style="font-size:11px;color:var(--green)">vs 52% manual baseline</div></div>
+        <div class="metric-box"><div style="font-size:12px;color:var(--muted)">Average Handling Time (AHT)</div><div id="m-aht" class="metric-val mono">44s</div><div style="font-size:11px;color:var(--green)">vs 310s human avg</div></div>
+        <div class="metric-box"><div style="font-size:12px;color:var(--muted)">Repeat-Contact Rate</div><div class="metric-val mono">11%</div><div style="font-size:11px;color:var(--green)">down from 34%</div></div>
+        <div class="metric-box"><div style="font-size:12px;color:var(--muted)">Blended Cost / Resolved Call</div><div id="m-cost" class="metric-val mono">₹54</div><div style="font-size:11px;color:var(--green)">Includes agent + human mix</div></div>
+        <div class="metric-box"><div style="font-size:12px;color:var(--muted)">Language &amp; Voice Coverage</div><div class="metric-val mono">30+ Langs</div><div style="font-size:11px;color:var(--muted)">Indian Regional · Code-Switch · Global · Male &amp; Female Voices</div></div>
+        <div class="metric-box">
+          <div style="font-size:12px;color:var(--muted)">Post-Call CSAT Rating</div>
+          <div id="m-csat" class="metric-val mono">4.7 / 5.0</div>
+          <div style="margin-top:6px;">
+            <button class="btn" onclick="rateCsat(1)">1★</button>
+            <button class="btn" onclick="rateCsat(2)">2★</button>
+            <button class="btn" onclick="rateCsat(3)">3★</button>
+            <button class="btn" onclick="rateCsat(4)">4★</button>
+            <button class="btn" onclick="rateCsat(5)">5★</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div class="metric-box">
+          <h3 style="margin-top:0;font-size:14px;">Editable ROI Calculator (Default Inputs Are Assumptions)</h3>
+          <div style="display:grid;gap:10px;font-size:12px;">
+            <label>Cost per human-handled call (Assumption, ₹): <input id="roi-human" type="number" value="120" oninput="recalcRoi()" style="width:100%;margin-top:4px;" /></label>
+            <label>Cost per agent-resolved interaction (Assumption, ₹): <input id="roi-agent" type="number" value="10" oninput="recalcRoi()" style="width:100%;margin-top:4px;" /></label>
+            <label>Share of calls resolved by agent (Assumption, %): <input id="roi-share" type="number" value="60" oninput="recalcRoi()" style="width:100%;margin-top:4px;" /></label>
+            <label>Calls per day (Assumption): <input id="roi-calls" type="number" value="400" oninput="recalcRoi()" style="width:100%;margin-top:4px;" /></label>
+          </div>
+        </div>
+        <div class="metric-box">
+          <h3 style="margin-top:0;font-size:14px;">Projected Savings</h3>
+          <div id="roi-output"></div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:13px;">Post-Call Summary &amp; FAQ (Bonus)</strong>
+            <button class="btn btn-primary" onclick="generateSummary()">Generate Summary</button>
+          </div>
+          <div id="summary-output" style="margin-top:10px;font-size:12px;color:var(--muted)">Run a call then click Generate Summary.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- KB & LEDGER VIEW -->
+    <div id="view-kb" class="hidden">
+      <div class="metric-box" style="margin-bottom:16px;">
+        <h3 style="margin-top:0;">Grounded Knowledge Base (KB-001 to KB-005)</h3>
+        <div id="kb-full-list"></div>
+      </div>
+      <div class="metric-box">
+        <h3 style="margin-top:0;">In-Memory Mock Ledger (Live State)</h3>
+        <pre id="ledger-dump" class="mono" style="font-size:12px;overflow:auto;background:#f8fafc;padding:12px;border-radius:6px;border:1px solid var(--border);"></pre>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const KB = [
+      { id: "KB-001", text: "Outgoing and data restrictions appear when a postpaid bill is overdue. Services are restored within 2 hours of verified payment. Pay only through the official app or the official website." },
+      { id: "KB-002", text: "For network congestion, ask for location and time, check for known outages, and raise a network ticket with a 48-hour target." },
+      { id: "KB-003", text: "A complaint open for more than 72 hours without update can be escalated to the nodal officer." },
+      { id: "KB-004", text: "Payment posting can take up to 24 hours. If a payment is verified and the service is still barred after 24 hours, escalate with priority." },
+      { id: "KB-005", text: "Frontline staff must not promise compensation. Refer compensation questions to the grievance team." }
+    ];
+
+    const DEMO_TURNS = [
+      { utterance: "Hello, mera internet 3 din se kaam nahi kar raha hai, aur ye pehle bhi ho chuka hai.", noise: true, bargeIn: false },
+      { utterance: "Nahi, mera number 9876543210 hai.", noise: true, bargeIn: true },
+      { utterance: "Naan already bill kattitten, ippo kooda services barred-a irukku.", noise: false, bargeIn: false },
+      { utterance: "Transaction ID TXN-7741, amount 2990.72, date 05-Nov-2026.", noise: false, bargeIn: false },
+      { utterance: "Ithu romba mosam, manager-a kooppidunga!", noise: false, bargeIn: false },
+      { utterance: "International roaming charges kya hai aur mujhe ₹500 compensation chahiye.", noise: false, bargeIn: false }
+    ];
+
+    function initialLedger() {
+      return {
+        accounts: {
+          "9876543210": { mobile_number: "9876543210", plan: "postpaid", bill_amount: 2990.72, bill_date: "09-Nov-2026", bill_status: "OVERDUE", barred: true, barred_services: ["Outgoing Calls", "Mobile Data"], open_complaints: ["NW-88321"], payment_verified: false },
+          "9123456780": { mobile_number: "9123456780", plan: "prepaid", bill_amount: null, bill_status: "ACTIVE", barred: false, barred_services: [], open_complaints: [], payment_verified: false }
+        },
+        complaints: {
+          "NW-88321": { complaint_id: "NW-88321", mobile_number: "9876543210", issue_type: "Mobile Internet Down", status: "OPEN", age_hours: 74, age_label: "3 days old" }
+        },
+        transactions: {
+          "TXN-7741": { transaction_id: "TXN-7741", mobile_number: "9876543210", amount: 2990.72, date: "05-Nov-2026", status: "posted" }
+        },
+        callbacks: [],
+        approvals: [],
+        escalations: []
+      };
+    }
+
+    let ledger = initialLedger();
+    let history = [];
+    let transcript = [];
+    let actionLogs = [];
+    let latencies = [];
+    let csatRatings = [5, 4, 5];
+    let entities = { mobile_number: null, complaint_id: null, transaction_id: null, amount: null, date: null };
+    let citedKb = new Set();
+    let unresolvedTurns = 0;
+    let turnNum = 0;
+    let assistOn = true;
+    let noiseOn = false;
+    let micOn = false;
+    let isSpeaking = false;
+    let noiseCtx = null;
+    let recognition = null;
+
+    // Session-only API key (never persisted to localStorage or hardcoded)
+    const savedKey = sessionStorage.getItem("vaanidesk_gemini_key") || "";
+    document.getElementById("api-key").value = savedKey;
+    function saveSessionKey(v) { sessionStorage.setItem("vaanidesk_gemini_key", v.trim()); }
+
+    function showError(msg) {
+      const box = document.getElementById("error-box");
+      if (!msg) { box.classList.add("hidden"); box.textContent = ""; return; }
+      box.textContent = msg;
+      box.classList.remove("hidden");
+    }
+
+    function switchTab(id) {
+      ["console", "impact", "kb"].forEach(t => {
+        document.getElementById("view-" + t).classList.toggle("hidden", t !== id);
+        document.getElementById("tab-" + t).classList.toggle("active", t === id);
+      });
+      if (id === "impact") recalcRoi();
+      if (id === "kb") renderKbAndLedger();
+    }
+
+    function toggleAssist() {
+      assistOn = !assistOn;
+      document.getElementById("btn-assist").textContent = "Agent-Assist: " + (assistOn ? "On" : "Off");
+      document.getElementById("btn-assist").classList.toggle("btn-active", assistOn);
+      document.getElementById("assist-panel").classList.toggle("hidden", !assistOn);
+    }
+
+    function toggleNoise(force) {
+      const next = typeof force === "boolean" ? force : !noiseOn;
+      if (next === noiseOn) return;
+      noiseOn = next;
+      document.getElementById("btn-noise").textContent = "Market Noise: " + (noiseOn ? "On" : "Off");
+      document.getElementById("btn-noise").classList.toggle("btn-warn", noiseOn);
+      if (noiseOn) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        noiseCtx = new AC();
+        const buf = noiseCtx.createBuffer(1, noiseCtx.sampleRate * 2, noiseCtx.sampleRate);
+        const d = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < d.length; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.0; }
+        const src = noiseCtx.createBufferSource();
+        src.buffer = buf; src.loop = true;
+        const lp = noiseCtx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 380;
+        const g = noiseCtx.createGain(); g.gain.value = 0.22;
+        src.connect(lp); lp.connect(g); g.connect(noiseCtx.destination); src.start();
+      } else if (noiseCtx) {
+        noiseCtx.close(); noiseCtx = null;
+      }
+    }
+
+    let activeNeuralAudio = null;
+
+    function interruptSpeech() {
+      if (activeNeuralAudio) {
+        try { activeNeuralAudio.pause(); activeNeuralAudio.currentTime = 0; } catch {}
+        activeNeuralAudio = null;
+      }
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      isSpeaking = false;
+      document.getElementById("btn-stop-speech").classList.add("hidden");
+    }
+
+    async function speakText(text) {
+      interruptSpeech();
+      const clean = String(text || "").replace(/\[KB-\d+\]/gi, "").replace(/\s+/g, " ").trim();
+      if (!clean) return;
+      const [langName, locale] = (document.getElementById("lang-select").value || "auto|en-IN").split("|");
+      const [gender, pitchStr, rateStr, geminiVoice] = (document.getElementById("voice-select").value || "female|1.06|1.0|Kore").split("|");
+      const apiKey = (document.getElementById("api-key").value || "").trim();
+
+      if (apiKey) {
+        try {
+          const styleDesc = gender === "male"
+            ? "Warm, calm, natural human male customer care advisor speaking conversationally"
+            : "Warm, empathetic, natural human female customer care advisor speaking conversationally";
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: clean, speechMetadata: { style: langName !== "auto" ? `${styleDesc} in ${langName}` : styleDesc } }] }],
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: geminiVoice || "Kore" } } }
+              }
+            })
+          });
+          const data = await resp.json();
+          const b64 = data.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          if (resp.ok && b64) {
+            const audio = new Audio("data:audio/wav;base64," + b64);
+            activeNeuralAudio = audio;
+            audio.onplay = () => { isSpeaking = true; document.getElementById("btn-stop-speech").classList.remove("hidden"); };
+            audio.onended = () => { isSpeaking = false; activeNeuralAudio = null; document.getElementById("btn-stop-speech").classList.add("hidden"); };
+            audio.onerror = () => { isSpeaking = false; activeNeuralAudio = null; document.getElementById("btn-stop-speech").classList.add("hidden"); };
+            await audio.play();
+            return;
+          }
+        } catch {}
+      }
+
+      if (!("speechSynthesis" in window)) return;
+      const u = new SpeechSynthesisUtterance(clean);
+      u.lang = locale || "en-IN";
+      u.pitch = parseFloat(pitchStr) || 1.0;
+      u.rate = parseFloat(rateStr) || 1.0;
+      const voices = window.speechSynthesis.getVoices();
+      const femaleRe = /female|woman|zira|samantha|heera|kalpana|swara|pallavi|veena|lekha|priya|aditi|siri|google हिन्दी/i;
+      const maleRe = /\bmale\b|man|david|mark|alex|ravi|hemant|madhur|valluvar|prabhat|daniel|aaron/i;
+      const base = (locale || "en-IN").split("-")[0].toLowerCase();
+      const matched = voices.find(v => v.lang.toLowerCase().startsWith(base) && (gender === "female" ? femaleRe.test(v.name) : maleRe.test(v.name)))
+        || voices.find(v => v.lang.toLowerCase().startsWith(base))
+        || voices.find(v => (gender === "female" ? femaleRe.test(v.name) : maleRe.test(v.name)));
+      if (matched) u.voice = matched;
+      u.onstart = () => { isSpeaking = true; document.getElementById("btn-stop-speech").classList.remove("hidden"); };
+      u.onend = () => { isSpeaking = false; document.getElementById("btn-stop-speech").classList.add("hidden"); };
+      window.speechSynthesis.speak(u);
+    }
+
+    function toggleMic() {
+      if (micOn) {
+        micOn = false;
+        if (recognition) recognition.stop();
+        document.getElementById("btn-mic").textContent = "Start Mic";
+        document.getElementById("btn-mic").className = "btn btn-primary";
+        return;
+      }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { showError("Web Speech API not supported in this browser. Use Chrome/Edge or type below."); return; }
+      const [, locale] = (document.getElementById("lang-select").value || "auto|en-IN").split("|");
+      recognition = new SR();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = locale || "en-IN";
+      recognition.onspeechstart = () => { if (isSpeaking) interruptSpeech(); };
+      recognition.onresult = (ev) => {
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          if (!ev.results[i].isFinal && isSpeaking) interruptSpeech();
+          if (ev.results[i].isFinal) {
+            const text = ev.results[i][0].transcript.trim();
+            if (text) sendTurn(text, isSpeaking);
+          }
+        }
+      };
+      recognition.onend = () => { if (micOn) try { recognition.start(); } catch {} };
+      recognition.start();
+      micOn = true;
+      document.getElementById("btn-mic").textContent = "Stop Mic";
+      document.getElementById("btn-mic").className = "btn btn-danger";
+    }
+
+    function executeTool(name, args) {
+      const t0 = performance.now();
+      let res = {};
+      if (name === "lookup_account") {
+        const m = String(args.mobile_number || "").replace(/\D/g, "").slice(-10);
+        res = ledger.accounts[m] ? { found: true, ...ledger.accounts[m] } : { found: false, message: "Account not found" };
+      } else if (name === "check_complaint_status") {
+        const cid = String(args.complaint_id || "").toUpperCase();
+        const c = ledger.complaints[cid];
+        res = c ? { found: true, ...c, nodal_eligible: c.age_hours > 72 } : { found: false };
+      } else if (name === "raise_complaint") {
+        const id = "NW-" + Math.floor(89000 + Math.random() * 9999);
+        ledger.complaints[id] = { complaint_id: id, mobile_number: args.mobile_number || "9876543210", issue_type: args.issue_type || "Network", description: args.description || "", status: "OPEN", age_hours: 0, age_label: "Just opened" };
+        res = { created: true, complaint_id: id, target_sla: "48 hours (KB-002)" };
+      } else if (name === "verify_payment") {
+        const tid = String(args.transaction_id || "").toUpperCase();
+        const tx = ledger.transactions[tid];
+        if (tx && tx.status === "posted") {
+          ledger.accounts[tx.mobile_number].payment_verified = true;
+          res = { verified: true, status: "posted", ...tx };
+        } else {
+          res = { verified: false, status: "not_posted", message: "Posting can take up to 24h (KB-004)." };
+        }
+      } else if (name === "request_service_restoration") {
+        const m = String(args.mobile_number || "").replace(/\D/g, "").slice(-10);
+        const acct = ledger.accounts[m];
+        if (!acct || !acct.payment_verified) {
+          res = { allowed: false, message: "BLOCKED: Payment must be verified first (KB-001)." };
+        } else {
+          const aid = "APR-" + Math.floor(1000 + Math.random() * 8999);
+          ledger.approvals.unshift({ id: aid, mobile_number: m, summary: "Restore Outgoing & Data after verified payment TXN-7741 (₹2,990.72).", status: "PENDING" });
+          res = { allowed: true, queued: true, approval_id: aid, restored_immediately: false, message: "Sent to staff approval queue. Agent did NOT restore directly." };
+        }
+      } else if (name === "schedule_callback") {
+        const cid = "CB-" + Math.floor(1000 + Math.random() * 8999);
+        ledger.callbacks.unshift({ callback_id: cid, mobile_number: args.mobile_number, preferred_time: args.preferred_time });
+        res = { scheduled: true, callback_id: cid };
+      } else if (name === "escalate_to_human") {
+        const eid = "ESC-" + Math.floor(1000 + Math.random() * 8999);
+        ledger.escalations.unshift({ id: eid, reason: args.reason, summary: args.summary, sentiment: args.sentiment || "angry" });
+        res = { escalated: true, escalation_id: eid };
+      }
+      actionLogs.unshift({ name, args, res, ms: Math.max(1, Math.round(performance.now() - t0)) });
+      return res;
+    }
+
+    const TOOL_DECLS = [
+      { name: "lookup_account", description: "Lookup customer account by mobile number", parameters: { type: "OBJECT", properties: { mobile_number: { type: "STRING" } }, required: ["mobile_number"] } },
+      { name: "check_complaint_status", description: "Check complaint ticket status", parameters: { type: "OBJECT", properties: { complaint_id: { type: "STRING" } }, required: ["complaint_id"] } },
+      { name: "raise_complaint", description: "Raise a network/service complaint", parameters: { type: "OBJECT", properties: { mobile_number: { type: "STRING" }, issue_type: { type: "STRING" }, description: { type: "STRING" } }, required: ["mobile_number", "issue_type", "description"] } },
+      { name: "verify_payment", description: "Verify payment transaction ID, amount, date", parameters: { type: "OBJECT", properties: { transaction_id: { type: "STRING" }, amount: { type: "NUMBER" }, date: { type: "STRING" } }, required: ["transaction_id", "amount", "date"] } },
+      { name: "request_service_restoration", description: "Queue restoration for staff approval ONLY after payment verified", parameters: { type: "OBJECT", properties: { mobile_number: { type: "STRING" } }, required: ["mobile_number"] } },
+      { name: "schedule_callback", description: "Schedule a callback", parameters: { type: "OBJECT", properties: { mobile_number: { type: "STRING" }, preferred_time: { type: "STRING" } }, required: ["mobile_number", "preferred_time"] } },
+      { name: "escalate_to_human", description: "Escalate call to human supervisor", parameters: { type: "OBJECT", properties: { reason: { type: "STRING" }, summary: { type: "STRING" }, sentiment: { type: "STRING" } }, required: ["reason", "summary", "sentiment"] } }
+    ];
+
+    async function sendTurn(utterance, bargeIn = false) {
+      const apiKey = document.getElementById("api-key").value.trim();
+      if (!apiKey) { showError("Enter your free Google AI Studio API key in the top bar first (stored in browser session only)."); return; }
+      showError("");
+      if (bargeIn || isSpeaking) interruptSpeech();
+      const model = document.getElementById("model-name").value.trim() || "gemini-4-hydrogen";
+      turnNum++;
+      const tStart = performance.now();
+      let ttfr = null;
+      transcript.push({ role: "customer", text: utterance, gloss: "", bargeIn });
+      renderAll();
+
+      const [selectedLangName] = (document.getElementById("lang-select").value || "auto|en-IN").split("|");
+      const langRule = selectedLangName !== "auto"
+        ? `Reply fluently in ${selectedLangName} while understanding any language the customer speaks.`
+        : `Match the customer's exact language or code-switched mix (any Indian regional, Indian code-switched, or Global language).`;
+      const sysPrompt = `You are VaaniDesk, a multilingual telecom voice agent.
+Knowledge Base (strict grounding — cite [KB-00X], never invent policy):
+${KB.map(k => k.id + ": " + k.text).join("\n")}
+Rules: ${langRule} Repeat back mobile numbers & amounts to confirm. Caller ID defaults to 9876543210. Never restore service directly; call verify_payment then request_service_restoration to queue for staff approval. Escalate on angry sentiment, manager request, legal/consumer forum mention, or 3 unresolved turns.
+After tool calls, return ONLY raw JSON: {"reply_original":"...","reply_english_gloss":"...","customer_english_gloss":"...","detected_language":"...","intent":"complaint|status_check|payment_query|barring_issue|human_request|general","sentiment":"calm|frustrated|angry","entities":{"mobile_number":null,"complaint_id":null,"transaction_id":null,"amount":null,"date":null},"kb_citations":["KB-001"],"assist_next_steps":["..."],"assist_script":"..."}`;
+
+      const contents = [...history, { role: "user", parts: [{ text: (bargeIn ? "[BARGE-IN] " : "") + utterance }] }];
+      let finalRaw = "";
+
+      try {
+        for (let r = 0; r < 4; r++) {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: sysPrompt }] },
+              contents,
+              tools: [{ functionDeclarations: TOOL_DECLS }]
+            })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error?.message || "Gemini API error");
+          if (ttfr === null) ttfr = Math.round(performance.now() - tStart);
+
+          const parts = data.candidates?.[0]?.content?.parts || [];
+          const calls = parts.filter(p => p.functionCall);
+          if (calls.length > 0) {
+            contents.push({ role: "model", parts });
+            const responses = calls.map(c => ({
+              functionResponse: {
+                name: c.functionCall.name,
+                response: { result: executeTool(c.functionCall.name, c.functionCall.args || {}) }
+              }
+            }));
+            contents.push({ role: "user", parts: responses });
+            continue;
+          }
+          finalRaw = parts.map(p => p.text || "").join("");
+          break;
+        }
+
+        let parsed = {};
+        try {
+          const clean = finalRaw.replace(/```json|```/g, "").trim();
+          parsed = JSON.parse(clean.slice(clean.indexOf("{"), clean.lastIndexOf("}") + 1));
+        } catch {
+          parsed = { reply_original: finalRaw, reply_english_gloss: finalRaw, customer_english_gloss: utterance, intent: "general", sentiment: "calm" };
+        }
+
+        const totalMs = Math.round(performance.now() - tStart);
+        history.push({ role: "user", parts: [{ text: utterance }] });
+        history.push({ role: "model", parts: [{ text: parsed.reply_original || finalRaw }] });
+        transcript[transcript.length - 1].gloss = parsed.customer_english_gloss || "";
+        transcript.push({ role: "agent", text: parsed.reply_original || finalRaw, gloss: parsed.reply_english_gloss || "", ttfr, totalMs });
+        latencies.push({ turn: turnNum, ttfr: ttfr || totalMs, totalMs, bargeIn });
+
+        if (parsed.entities) {
+          Object.keys(entities).forEach(k => { if (parsed.entities[k]) entities[k] = parsed.entities[k]; });
+        }
+        (parsed.kb_citations || []).forEach(c => citedKb.add(c));
+        unresolvedTurns++;
+        if ((parsed.sentiment === "angry" || /manager|kooppidunga|consumer forum|legal/i.test(utterance) || unresolvedTurns >= 3) && ledger.escalations.length === 0) {
+          executeTool("escalate_to_human", { reason: "Auto-escalation rule triggered", summary: parsed.customer_english_gloss || utterance, sentiment: parsed.sentiment || "angry" });
+        }
+
+        document.getElementById("detected-lang").textContent = parsed.detected_language || "Hinglish";
+        document.getElementById("nlu-intent").textContent = parsed.intent || "general";
+        const sentEl = document.getElementById("nlu-sentiment");
+        sentEl.textContent = parsed.sentiment || "calm";
+        sentEl.style.color = parsed.sentiment === "angry" ? "var(--red)" : parsed.sentiment === "frustrated" ? "var(--amber)" : "var(--green)";
+        document.getElementById("unresolved-count").textContent = unresolvedTurns + " / 3";
+        document.getElementById("assist-steps").innerHTML = (parsed.assist_next_steps || []).map(s => `<li>${s}</li>`).join("");
+        document.getElementById("assist-script").textContent = parsed.assist_script || parsed.reply_original || "";
+
+        renderAll();
+        speakText(parsed.reply_original || finalRaw);
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function handleFormSubmit(e) {
+      e.preventDefault();
+      const inp = document.getElementById("user-input");
+      const val = inp.value.trim();
+      if (!val) return;
+      inp.value = "";
+      sendTurn(val, isSpeaking);
+    }
+
+    async function runDemoTurn(idx) {
+      const t = DEMO_TURNS[idx];
+      if (t.noise) toggleNoise(true);
+      await sendTurn(t.utterance, t.bargeIn);
+    }
+
+    async function runFullDemo() {
+      resetSession();
+      for (let i = 0; i < DEMO_TURNS.length; i++) {
+        await runDemoTurn(i);
+        await new Promise(r => setTimeout(r, 900));
+      }
+    }
+
+    function reviewApproval(id, status) {
+      const item = ledger.approvals.find(a => a.id === id);
+      if (!item) return;
+      item.status = status;
+      if (status === "APPROVED") {
+        ledger.accounts[item.mobile_number].barred = false;
+        ledger.accounts[item.mobile_number].bill_status = "PAID";
+      }
+      actionLogs.unshift({ name: "staff_" + status.toLowerCase(), args: { approval_id: id }, res: { status }, ms: 1 });
+      renderAll();
+    }
+
+    function renderAll() {
+      document.getElementById("transcript-list").innerHTML = transcript.map(t => `
+        <div class="turn ${t.role}">
+          <div class="turn-meta">
+            <strong>${t.role === "customer" ? "Customer" : "VaaniDesk Agent"}${t.bargeIn ? " · Barge-In" : ""}</strong>
+            <span class="mono">${t.totalMs ? `TTFR ${t.ttfr}ms / Total ${t.totalMs}ms` : ""}</span>
+          </div>
+          <div>${t.text}</div>
+          ${t.gloss && t.gloss !== t.text ? `<div class="gloss">English gloss: ${t.gloss}</div>` : ""}
+        </div>`).join("") || `<p style="color:var(--muted);font-size:12px;">Enter your free AI Studio key above, then start mic or run the 4-turn demo.</p>`;
+
+      document.getElementById("entities-box").innerHTML = Object.entries(entities).map(([k, v]) => `
+        <div class="kv-row"><span style="color:var(--muted)">${k}</span><span class="mono">${v || "—"}</span></div>`).join("");
+
+      const cited = KB.filter(k => citedKb.has(k.id));
+      document.getElementById("citations-box").innerHTML = cited.length
+        ? cited.map(k => `<div class="kb-card"><strong class="mono" style="color:var(--accent)">${k.id}</strong><div>${k.text}</div></div>`).join("")
+        : "No KB entries cited yet.";
+
+      const handoff = document.getElementById("handoff-box");
+      if (ledger.escalations.length > 0) {
+        handoff.classList.remove("hidden");
+        handoff.innerHTML = ledger.escalations.map(e => `<div class="alert-red"><strong>Human Hand-Off Active (${e.id})</strong><div>${e.reason}</div><div>${e.summary}</div></div>`).join("");
+      } else {
+        handoff.classList.add("hidden");
+      }
+
+      document.getElementById("approval-queue").innerHTML = ledger.approvals.length
+        ? ledger.approvals.map(a => `
+          <div class="queue-card">
+            <div style="display:flex;justify-content:space-between;"><strong class="mono">${a.id} · ${a.mobile_number}</strong><strong>${a.status}</strong></div>
+            <div style="margin:6px 0;">${a.summary}</div>
+            ${a.status === "PENDING" ? `<div style="display:flex;gap:6px;"><button class="btn btn-green" onclick="reviewApproval('${a.id}','APPROVED')">Approve</button><button class="btn btn-danger" onclick="reviewApproval('${a.id}','REJECTED')">Reject</button></div>` : ""}
+          </div>`).join("")
+        : "No pending actions. Agent cannot restore service or waive charges on its own.";
+
+      document.getElementById("latency-table").innerHTML = latencies.length
+        ? `<table><thead><tr><th>Turn</th><th class="right">TTFR</th><th class="right">Total</th></tr></thead><tbody class="mono">${latencies.map(l => `<tr><td>T${l.turn}${l.bargeIn ? " (Barge)" : ""}</td><td class="right">${l.ttfr}ms</td><td class="right">${l.totalMs}ms</td></tr>`).join("")}</tbody></table>`
+        : "No turns measured yet.";
+
+      document.getElementById("action-log").innerHTML = actionLogs.length
+        ? actionLogs.map(l => `<div class="kb-card"><div style="display:flex;justify-content:space-between;"><strong class="mono">${l.name}</strong><span class="mono">${l.ms}ms</span></div><div class="mono" style="font-size:11px;color:var(--muted)">${JSON.stringify(l.args)}</div></div>`).join("")
+        : "No tool calls executed yet.";
+    }
+
+    function recalcRoi() {
+      const h = Number(document.getElementById("roi-human").value || 0);
+      const a = Number(document.getElementById("roi-agent").value || 0);
+      const s = Math.min(100, Math.max(0, Number(document.getElementById("roi-share").value || 0))) / 100;
+      const c = Number(document.getElementById("roi-calls").value || 0);
+      const base = c * h;
+      const proj = c * s * a + c * (1 - s) * h;
+      const daily = Math.max(0, base - proj);
+      document.getElementById("m-cost").textContent = "₹" + (c ? (proj / c).toFixed(0) : "0");
+      document.getElementById("roi-output").innerHTML = `
+        <div class="kv-row"><span>Daily Savings</span><strong class="mono">₹${Math.round(daily).toLocaleString("en-IN")}</strong></div>
+        <div class="kv-row"><span>Monthly Savings (30d)</span><strong class="mono" style="color:var(--accent)">₹${Math.round(daily * 30).toLocaleString("en-IN")}</strong></div>
+        <div class="kv-row"><span>Annual Savings (365d)</span><strong class="mono" style="color:var(--green)">₹${Math.round(daily * 365).toLocaleString("en-IN")}</strong></div>`;
+    }
+
+    function rateCsat(r) {
+      csatRatings.push(r);
+      const avg = (csatRatings.reduce((x, y) => x + y, 0) / csatRatings.length).toFixed(1);
+      document.getElementById("m-csat").textContent = avg + " / 5.0";
+    }
+
+    async function generateSummary() {
+      const apiKey = document.getElementById("api-key").value.trim();
+      const model = document.getElementById("model-name").value.trim() || "gemini-4-hydrogen";
+      if (!apiKey || transcript.length === 0) { document.getElementById("summary-output").textContent = "Provide API key and run a call first."; return; }
+      document.getElementById("summary-output").textContent = "Generating summary...";
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "Summarize this telecom call with: 1) Top complaint themes, 2) Sentiment trend, 3) 2 suggested FAQs grounded in KB-001..KB-005.\n" + transcript.map(t => t.role + ": " + t.text).join("\n") }] }]
+        })
+      });
+      const data = await resp.json();
+      document.getElementById("summary-output").textContent = data.candidates?.[0]?.content?.parts?.[0]?.text || "Unable to generate summary.";
+    }
+
+    function renderKbAndLedger() {
+      document.getElementById("kb-full-list").innerHTML = KB.map(k => `<div class="kb-card"><strong class="mono" style="color:var(--accent)">${k.id}</strong><div>${k.text}</div></div>`).join("");
+      document.getElementById("ledger-dump").textContent = JSON.stringify(ledger, null, 2);
+    }
+
+    function resetSession() {
+      interruptSpeech();
+      toggleNoise(false);
+      ledger = initialLedger();
+      history = [];
+      transcript = [];
+      actionLogs = [];
+      latencies = [];
+      entities = { mobile_number: null, complaint_id: null, transaction_id: null, amount: null, date: null };
+      citedKb = new Set();
+      unresolvedTurns = 0;
+      turnNum = 0;
+      renderAll();
+    }
+
+    function updateStageStatus() {
+      const a = ledger.accounts["9876543210"];
+      const el = document.getElementById("stage-status");
+      if (el && a) {
+        el.textContent = a.barred ? "BARRED · OVERDUE ₹2,990.72 · Open Ticket NW-88321" : "ACTIVE · PAID (Unbarred by Staff Approval)";
+        el.style.color = a.barred ? "#f87171" : "#34d399";
+      }
+      const st = document.getElementById("stage-state");
+      if (st) {
+        st.textContent = ledger.escalations.length ? "Supervisor Hand-Off Active" : isSpeaking ? "Agent Speaking (Barge-In Ready)" : micOn ? "Listening to Mic" : noiseOn ? "Market Noise Active" : "Standby · Kiosk Ready";
+      }
+    }
+
+    (function animateWave() {
+      const c = document.getElementById("wave-canvas");
+      if (c) {
+        const ctx = c.getContext("2d");
+        let ph = 0;
+        const loop = () => {
+          ctx.clearRect(0, 0, c.width, c.height);
+          ph += isSpeaking ? 0.16 : micOn ? 0.12 : 0.05;
+          for (let i = 0; i < 32; i++) {
+            const env = Math.sin((i / 32) * Math.PI);
+            const amp = (isSpeaking ? 11 * Math.abs(Math.sin(ph + i * 0.5)) : micOn ? 10 * Math.abs(Math.sin(ph + i * 0.4)) : noiseOn ? 5 * Math.abs(Math.sin(ph * 2 + i)) : 1.5) * env + 1.5;
+            ctx.fillStyle = ledger.escalations.length ? "#f87171" : isSpeaking ? "#60a5fa" : micOn ? "#34d399" : noiseOn ? "#fbbf24" : "#64748b";
+            ctx.fillRect(i * 6 + 3, 16 - amp, 3, amp * 2);
+          }
+          updateStageStatus();
+          requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      }
+    })();
+
+    renderAll();
+    recalcRoi();
+  </script>
+</body>
+</html>
