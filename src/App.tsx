@@ -31,6 +31,10 @@ import {
   reviewApprovalInLedger,
 } from './engine/ledger';
 import {
+  buildLocalPostCallSummary,
+  runLocalPrototypeTurn,
+} from './engine/localFallback';
+import {
   ActionLogEntry,
   ImpactAssumptions,
   IntentType,
@@ -538,89 +542,107 @@ export default function App() {
       );
 
       try {
-        const resp = await fetch('/api/agent/turn-stream', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let finalData: any = null;
+
+        try {
+          const resp = await fetch('/api/agent/turn-stream', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              utterance,
+              history: historyRef.current,
+              ledger: ledgerRef.current,
+              model:
+                modelNameRef.current === 'gemini-3.8-live'
+                  ? 'gemini-3.1-flash-lite'
+                  : modelNameRef.current,
+              noiseEnabled: environmentRef.current.isNoisy,
+              frontlineRole: frontlineRoleRef.current.label,
+              environmentLabel: environmentRef.current.label,
+              offensiveConfig: offensiveConfigRef.current,
+              offensiveStrikes: understandingRef.current.offensive_strikes,
+              voiceStyleDirective: voiceProfile.style,
+              naturalFillers: voiceProfile.naturalFillers,
+              unresolvedTurns: understandingRef.current.unresolved_turns,
+              bargeIn: isBargeIn,
+              activeMobile:
+                understandingRef.current.entities.mobile_number || '9876543210',
+              preferredLanguage:
+                selectedLanguageRef.current.code === 'auto'
+                  ? 'auto'
+                  : selectedLanguageRef.current.label,
+            }),
+          });
+
+          if (!resp.ok || !resp.body) {
+            throw new Error(`Stream request failed (${resp.status})`);
+          }
+
+          const reader = resp.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            const blocks = buffer.split('\n\n');
+            buffer = blocks.pop() ?? '';
+
+            for (const block of blocks) {
+              const lines = block.split('\n');
+              let eventType = 'message';
+              let dataStr = '';
+              for (const line of lines) {
+                if (line.startsWith('event:')) {
+                  eventType = line.slice(6).trim();
+                } else if (line.startsWith('data:')) {
+                  dataStr += line.slice(5).trim();
+                }
+              }
+              if (!dataStr) continue;
+              const parsedEv = JSON.parse(dataStr);
+
+              if (eventType === 'status' && parsedEv.message) {
+                setLiveStepStatus(parsedEv.message);
+              } else if (eventType === 'ttfr') {
+                setLiveStepStatus(`First response in ${parsedEv.ttfr_ms}ms (${parsedEv.model})`);
+              } else if (eventType === 'tool') {
+                if (parsedEv.ledger) {
+                  setLedger(parsedEv.ledger);
+                  ledgerRef.current = parsedEv.ledger;
+                }
+                if (parsedEv.logEntry) {
+                  streamedToolIds.add(parsedEv.logEntry.id);
+                  setLiveStepStatus(
+                    `Executed ${parsedEv.logEntry.tool_name} (${parsedEv.logEntry.status})`
+                  );
+                  setActionLogs((prev) => [parsedEv.logEntry, ...prev]);
+                }
+              } else if (eventType === 'final') {
+                finalData = parsedEv;
+              } else if (eventType === 'error') {
+                throw new Error(parsedEv.error || 'Agent turn failed');
+              }
+            }
+          }
+        } catch {
+          setLiveStepStatus('Running local prototype ledger engine (no API key required)...');
+          finalData = runLocalPrototypeTurn({
             utterance,
-            history: historyRef.current,
             ledger: ledgerRef.current,
-            model:
-              modelNameRef.current === 'gemini-3.8-live'
-                ? 'gemini-3.1-flash-lite'
-                : modelNameRef.current,
-            noiseEnabled: environmentRef.current.isNoisy,
-            frontlineRole: frontlineRoleRef.current.label,
-            environmentLabel: environmentRef.current.label,
-            offensiveConfig: offensiveConfigRef.current,
-            offensiveStrikes: understandingRef.current.offensive_strikes,
-            voiceStyleDirective: voiceProfile.style,
-            naturalFillers: voiceProfile.naturalFillers,
-            unresolvedTurns: understandingRef.current.unresolved_turns,
-            bargeIn: isBargeIn,
             activeMobile:
               understandingRef.current.entities.mobile_number || '9876543210',
             preferredLanguage:
               selectedLanguageRef.current.code === 'auto'
                 ? 'auto'
                 : selectedLanguageRef.current.label,
-          }),
-        });
-
-        if (!resp.ok || !resp.body) {
-          throw new Error(`Stream request failed (${resp.status})`);
-        }
-
-        const reader = resp.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        let finalData: any = null;
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-
-          const blocks = buffer.split('\n\n');
-          buffer = blocks.pop() ?? '';
-
-          for (const block of blocks) {
-            const lines = block.split('\n');
-            let eventType = 'message';
-            let dataStr = '';
-            for (const line of lines) {
-              if (line.startsWith('event:')) {
-                eventType = line.slice(6).trim();
-              } else if (line.startsWith('data:')) {
-                dataStr += line.slice(5).trim();
-              }
-            }
-            if (!dataStr) continue;
-            const parsedEv = JSON.parse(dataStr);
-
-            if (eventType === 'status' && parsedEv.message) {
-              setLiveStepStatus(parsedEv.message);
-            } else if (eventType === 'ttfr') {
-              setLiveStepStatus(`First response in ${parsedEv.ttfr_ms}ms (${parsedEv.model})`);
-            } else if (eventType === 'tool') {
-              if (parsedEv.ledger) {
-                setLedger(parsedEv.ledger);
-                ledgerRef.current = parsedEv.ledger;
-              }
-              if (parsedEv.logEntry) {
-                streamedToolIds.add(parsedEv.logEntry.id);
-                setLiveStepStatus(
-                  `Executed ${parsedEv.logEntry.tool_name} (${parsedEv.logEntry.status})`
-                );
-                setActionLogs((prev) => [parsedEv.logEntry, ...prev]);
-              }
-            } else if (eventType === 'final') {
-              finalData = parsedEv;
-            } else if (eventType === 'error') {
-              throw new Error(parsedEv.error || 'Agent turn failed');
-            }
-          }
+            offensiveConfig: offensiveConfigRef.current,
+            offensiveStrikes: understandingRef.current.offensive_strikes,
+            unresolvedTurns: understandingRef.current.unresolved_turns,
+          });
         }
 
         if (!finalData) {
@@ -1347,13 +1369,14 @@ export default function App() {
               : modelNameRef.current,
         }),
       });
-      const data = await resp.json();
       if (!resp.ok) {
-        throw new Error(data.error || 'Summary generation failed');
+        setPostCallSummary(buildLocalPostCallSummary(transcript, ledgerRef.current));
+        return;
       }
+      const data = await resp.json();
       setPostCallSummary(data);
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Summary failed');
+    } catch {
+      setPostCallSummary(buildLocalPostCallSummary(transcript, ledgerRef.current));
     } finally {
       setSummaryLoading(false);
     }
