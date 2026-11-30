@@ -908,9 +908,27 @@ export default function App() {
     };
 
     rec.onerror = (e) => {
-      if (e.error !== 'no-speech' && e.error !== 'aborted') {
-        setErrorBanner(`Speech recognition error: ${e.error}`);
+      if (e.error === 'no-speech' || e.error === 'aborted') {
+        return;
       }
+      if (e.error === 'network' || e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        micActiveRef.current = false;
+        setMicActive(false);
+        setInterimSpeech('');
+        stopMicMeter();
+        recognitionRef.current = null;
+        if (e.error === 'network') {
+          setErrorBanner(
+            'Speech recognition network error: browser Web Speech API cannot reach Google speech servers (common in embedded webviews, Brave, or VPNs). Open in desktop Chrome/Edge, or use Record Clip / Run 4-Turn Demo / text input.'
+          );
+          return;
+        }
+        setErrorBanner(
+          'Microphone access was denied or blocked by this browser. Allow mic permission in browser settings, or use Run 4-Turn Demo / text input.'
+        );
+        return;
+      }
+      setErrorBanner(`Speech recognition error: ${e.error}`);
     };
 
     rec.onend = () => {
@@ -935,7 +953,7 @@ export default function App() {
         err instanceof Error ? err.message : 'Could not start microphone recognition.'
       );
     }
-  }, [handleInterruptSpeech, sendTextTurn, startMicMeter, voiceMode]);
+  }, [handleInterruptSpeech, sendTextTurn, startMicMeter, stopMicMeter, voiceMode]);
 
   const startLiveAudioMic = useCallback(async () => {
     setErrorBanner(null);
