@@ -259,6 +259,44 @@ export interface SpeakVoiceOptions {
   ttsLocale?: string;
 }
 
+let activeSpeechToken = 0;
+let activePauseTimer: number | null = null;
+
+const NEURAL_VOICE_HINTS =
+  /\b(natural|neural|online|google|wavenet|studio|enhanced|premium|neerja|prabhat|swara|madhur|pallavi|valluvar|aria|jenny|guy)\b/i;
+
+function scoreBrowserVoice(
+  voice: SpeechSynthesisVoice,
+  targetLocale: string,
+  langPrefix: string,
+  genderRegex: RegExp
+): number {
+  let score = 0;
+  const vLang = voice.lang.toLowerCase();
+  const tLang = targetLocale.toLowerCase();
+
+  if (vLang === tLang) score += 100;
+  else if (vLang.startsWith(langPrefix)) score += 65;
+  else if (vLang === 'en-in') score += 55;
+  else if (vLang.startsWith('en')) score += 35;
+
+  if (NEURAL_VOICE_HINTS.test(voice.name)) score += 80;
+  if (!voice.localService) score += 25;
+  if (genderRegex.test(voice.name)) score += 30;
+  if (/microsoft\s+(david|zira|mark|heera|ravi)\b/i.test(voice.name)) score -= 25;
+
+  return score;
+}
+
+function humanizeSpeechText(text: string): string {
+  return text
+    .replace(/\[KB-\d+\]/g, '')
+    .replace(/₹\s*([0-9,]+(?:\.[0-9]+)?)/g, '$1 rupees')
+    .replace(/\b(\d{5})-(\d{5})\b/g, '$1, $2')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function speakWithBargeIn(
   text: string,
   languageTag: string,
@@ -273,64 +311,100 @@ export function speakWithBargeIn(
     return;
   }
 
-  window.speechSynthesis.cancel();
-  const cleanText = text.replace(/\[KB-\d+\]/g, '').replace(/\s+/g, ' ').trim();
+  stopAllSpeechSynthesis();
+  const token = ++activeSpeechToken;
+  const cleanText = humanizeSpeechText(text);
   if (!cleanText) {
     callbacks.onEnd?.();
     return;
   }
 
-  const utterance = new SpeechSynthesisUtterance(cleanText);
   const voices = window.speechSynthesis.getVoices();
   const targetLocale = resolveLocaleFromLanguage(languageTag, voiceOpts?.ttsLocale);
   const langPrefix = targetLocale.split('-')[0].toLowerCase();
   const desiredGender = voiceOpts?.gender ?? 'female';
   const genderRegex = desiredGender === 'male' ? MALE_VOICE_HINTS : FEMALE_VOICE_HINTS;
 
-  const exactLocaleVoices = voices.filter(
-    (v) => v.lang.toLowerCase() === targetLocale.toLowerCase()
+  const rankedVoices = [...voices].sort(
+    (a, b) =>
+      scoreBrowserVoice(b, targetLocale, langPrefix, genderRegex) -
+      scoreBrowserVoice(a, targetLocale, langPrefix, genderRegex)
   );
-  const prefixVoices = voices.filter((v) =>
-    v.lang.toLowerCase().startsWith(langPrefix)
-  );
-  const englishVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+  const matchedVoice = rankedVoices[0];
+  const isNeuralVoice = matchedVoice ? NEURAL_VOICE_HINTS.test(matchedVoice.name) : false;
 
-  const pickByGender = (pool: SpeechSynthesisVoice[]) =>
-    pool.find((v) => genderRegex.test(v.name));
-
-  const matchedVoice =
-    pickByGender(exactLocaleVoices) ||
-    pickByGender(prefixVoices) ||
-    exactLocaleVoices[0] ||
-    prefixVoices[0] ||
-    pickByGender(englishVoices) ||
-    englishVoices[0] ||
-    voices[0];
-
-  if (matchedVoice) {
-    utterance.voice = matchedVoice;
-  }
-  utterance.lang = targetLocale;
-  utterance.rate = voiceOpts?.rate ?? 1.02;
-
-  // Apply realistic gender pitch shaping if browser only has a single default voice for this locale
+  const baseRate = voiceOpts?.rate ?? (isNeuralVoice ? 0.98 : 1.0);
   const matchedMatchesGender = matchedVoice ? genderRegex.test(matchedVoice.name) : false;
-  if (voiceOpts?.pitch !== undefined) {
-    utterance.pitch = matchedMatchesGender
-      ? Math.max(0.85, Math.min(1.2, voiceOpts.pitch))
-      : voiceOpts.pitch;
-  } else {
-    utterance.pitch = desiredGender === 'male' ? 0.84 : 1.12;
-  }
+  const basePitch = isNeuralVoice
+    ? Math.max(0.95, Math.min(1.05, voiceOpts?.pitch ?? 1.0))
+    : voiceOpts?.pitch !== undefined
+      ? matchedMatchesGender
+        ? Math.max(0.92, Math.min(1.1, voiceOpts.pitch))
+        : voiceOpts.pitch
+      : desiredGender === 'male'
+        ? 0.92
+        : 1.04;
 
-  utterance.onstart = () => callbacks.onStart?.();
-  utterance.onend = () => callbacks.onEnd?.();
-  utterance.onerror = () => callbacks.onEnd?.();
+  const sentences = cleanText
+    .split(/(?<=[.!?।])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const chunks = sentences.length > 0 ? sentences : [cleanText];
 
-  window.speechSynthesis.speak(utterance);
+  let started = false;
+  const speakChunk = (idx: number) => {
+    if (token !== activeSpeechToken) return;
+    if (idx >= chunks.length) {
+      callbacks.onEnd?.();
+      return;
+    }
+
+    const chunk = chunks[idx];
+    const utterance = new SpeechSynthesisUtterance(chunk);
+    if (matchedVoice) {
+      utterance.voice = matchedVoice;
+    }
+    utterance.lang = matchedVoice?.lang || targetLocale;
+
+    const isQuestion = chunk.endsWith('?');
+    const isWarmEmpathetic = /\b(maafi|sorry|dhanyavaad|nandri|mannikkavum|apologize)\b/i.test(
+      chunk
+    );
+    utterance.rate = isWarmEmpathetic ? Math.max(0.9, baseRate - 0.04) : baseRate;
+    utterance.pitch = isQuestion ? Math.min(1.08, basePitch + 0.03) : basePitch;
+
+    utterance.onstart = () => {
+      if (token === activeSpeechToken && !started) {
+        started = true;
+        callbacks.onStart?.();
+      }
+    };
+    utterance.onend = () => {
+      if (token !== activeSpeechToken) return;
+      if (idx + 1 >= chunks.length) {
+        callbacks.onEnd?.();
+        return;
+      }
+      activePauseTimer = window.setTimeout(() => speakChunk(idx + 1), 120);
+    };
+    utterance.onerror = () => {
+      if (token === activeSpeechToken) {
+        callbacks.onEnd?.();
+      }
+    };
+
+    window.speechSynthesis.speak(utterance);
+  };
+
+  speakChunk(0);
 }
 
 export function stopAllSpeechSynthesis(): void {
+  activeSpeechToken++;
+  if (activePauseTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(activePauseTimer);
+    activePauseTimer = null;
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
