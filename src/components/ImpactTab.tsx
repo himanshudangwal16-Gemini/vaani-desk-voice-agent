@@ -1,9 +1,11 @@
 import React from 'react';
-import { Download, FileText, Loader2, Star } from 'lucide-react';
+import { Activity, CheckCircle2, Download, FileText, Loader2, RotateCcw, Star } from 'lucide-react';
 import { DEFAULT_IMPACT_ASSUMPTIONS } from '../data/seed';
 import {
+  FcrMetricsState,
   ImpactAssumptions,
   LatencyRecord,
+  NoiseBenchmarkResult,
   PostCallSummary,
   TranscriptEntry,
 } from '../types';
@@ -18,6 +20,11 @@ interface ImpactTabProps {
   postCallSummary: PostCallSummary | null;
   summaryLoading: boolean;
   onGenerateSummary: () => void;
+  fcrMetrics?: FcrMetricsState;
+  onResetFcr?: () => void;
+  noiseBenchmark?: NoiseBenchmarkResult | null;
+  benchmarkRunning?: boolean;
+  onRunNoiseBenchmark?: () => void;
 }
 
 function formatINR(amount: number): string {
@@ -34,6 +41,11 @@ export const ImpactTab: React.FC<ImpactTabProps> = ({
   postCallSummary,
   summaryLoading,
   onGenerateSummary,
+  fcrMetrics,
+  onResetFcr,
+  noiseBenchmark,
+  benchmarkRunning,
+  onRunNoiseBenchmark,
 }) => {
   const {
     costPerHumanCall,
@@ -475,6 +487,184 @@ export const ImpactTab: React.FC<ImpactTabProps> = ({
           </table>
         </div>
       </section>
+
+      {/* Sub-Second Latency Validation & Real FCR Tracking */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Sub-Second Latency Under Market/Traffic Noise
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Validates &lt; 1,000 ms Time-to-First-Response (TTFR) across Quiet vs. Street/Market Noise.
+              </p>
+            </div>
+            {onRunNoiseBenchmark && (
+              <button
+                type="button"
+                onClick={onRunNoiseBenchmark}
+                disabled={benchmarkRunning}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap transition-colors"
+              >
+                {benchmarkRunning ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Activity className="w-3.5 h-3.5" />
+                )}
+                {benchmarkRunning ? 'Benchmarking...' : 'Run Noise Benchmark'}
+              </button>
+            )}
+          </div>
+
+          {noiseBenchmark ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-slate-500">
+                  Tested {noiseBenchmark.turns_tested} turns at {noiseBenchmark.ran_at}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                    noiseBenchmark.sub_second_passed
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {noiseBenchmark.sub_second_passed
+                    ? 'PASS (< 1,000 ms SLA)'
+                    : 'OVER 1,000 ms'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
+                  <div className="text-[11px] text-slate-500">Quiet TTFR Avg</div>
+                  <div className="text-base font-bold font-mono text-slate-900 mt-0.5">
+                    {noiseBenchmark.quiet_avg_ttfr_ms} ms
+                  </div>
+                </div>
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
+                  <div className="text-[11px] text-slate-500">Noise TTFR Avg</div>
+                  <div className="text-base font-bold font-mono text-emerald-700 mt-0.5">
+                    {noiseBenchmark.noise_avg_ttfr_ms} ms
+                  </div>
+                </div>
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
+                  <div className="text-[11px] text-slate-500">Noise P95 TTFR</div>
+                  <div className="text-base font-bold font-mono text-slate-900 mt-0.5">
+                    {noiseBenchmark.noise_p95_ttfr_ms} ms
+                  </div>
+                </div>
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
+                  <div className="text-[11px] text-slate-500">Noise Total Avg</div>
+                  <div className="text-base font-bold font-mono text-slate-900 mt-0.5">
+                    {noiseBenchmark.noise_avg_total_ms} ms
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500 py-3">
+              Click <strong>Run Noise Benchmark</strong> to measure live quiet vs. market/traffic noise latency against the 1,000 ms sub-second SLA.
+            </p>
+          )}
+        </section>
+
+        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Real First-Contact Resolution (FCR) Tracker
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Live call outcomes persisted across sessions (resolved without escalation or repeat contact).
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {fcrMetrics && fcrMetrics.totalContacts > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const observedPct = Math.round(
+                      (fcrMetrics.firstContactResolved / fcrMetrics.totalContacts) * 100
+                    );
+                    onChangeAssumptions({
+                      ...assumptions,
+                      agentResolutionSharePct: observedPct,
+                    });
+                  }}
+                  className="px-2.5 py-1.5 text-xs font-semibold rounded-md bg-blue-700 text-white hover:bg-blue-800 transition-colors"
+                >
+                  Apply to ROI
+                </button>
+              )}
+              {onResetFcr && (
+                <button
+                  type="button"
+                  onClick={onResetFcr}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-md">
+              <div className="text-[11px] text-blue-700 font-medium">Observed FCR</div>
+              <div className="text-base font-bold font-mono text-blue-900 mt-0.5">
+                {fcrMetrics && fcrMetrics.totalContacts > 0
+                  ? `${Math.round((fcrMetrics.firstContactResolved / fcrMetrics.totalContacts) * 100)}%`
+                  : '—'}
+              </div>
+            </div>
+            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md">
+              <div className="text-[11px] text-slate-500">Total Calls</div>
+              <div className="text-base font-bold font-mono text-slate-900 mt-0.5">
+                {fcrMetrics?.totalContacts ?? 0}
+              </div>
+            </div>
+            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md">
+              <div className="text-[11px] text-slate-500">1st Contact</div>
+              <div className="text-base font-bold font-mono text-emerald-700 mt-0.5">
+                {fcrMetrics?.firstContactResolved ?? 0}
+              </div>
+            </div>
+            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md">
+              <div className="text-[11px] text-slate-500">Staff Queue</div>
+              <div className="text-base font-bold font-mono text-amber-700 mt-0.5">
+                {fcrMetrics?.pendingStaffApproval ?? 0}
+              </div>
+            </div>
+            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md">
+              <div className="text-[11px] text-slate-500">Escalated</div>
+              <div className="text-base font-bold font-mono text-rose-700 mt-0.5">
+                {fcrMetrics?.escalatedToHuman ?? 0}
+              </div>
+            </div>
+          </div>
+
+          {fcrMetrics && fcrMetrics.recentSessions.length > 0 && (
+            <div className="space-y-1.5 max-h-28 overflow-y-auto">
+              {fcrMetrics.recentSessions.slice(0, 4).map((sess) => (
+                <div
+                  key={sess.session_id}
+                  className="flex items-center justify-between text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded"
+                >
+                  <span className="font-mono text-slate-700">
+                    {sess.mobile_number} · {sess.turns} turns {sess.noisy ? '(Noise)' : '(Quiet)'}
+                  </span>
+                  <span className="font-mono text-slate-600">
+                    {sess.outcome.replace(/_/g, ' ')} · {sess.avg_ttfr_ms}ms
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* Bonus Section 9: Post-Call Auto-Generated Summary & Suggested FAQ */}
       <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">

@@ -125,7 +125,47 @@ export interface LatencyRecord {
   ttfr_ms: number;
   total_ms: number;
   barge_in: boolean;
+  noisy?: boolean;
+  environment?: string;
   timestamp: string;
+}
+
+export interface CrmApiStatus {
+  connected: boolean;
+  mode: 'external_crm' | 'serverless_rest' | 'local_fallback';
+  endpoint: string;
+  last_latency_ms: number | null;
+  last_checked_at: string | null;
+  total_api_calls: number;
+}
+
+export interface FcrSessionRecord {
+  session_id: string;
+  mobile_number: string;
+  outcome: 'resolved_first_contact' | 'pending_staff_approval' | 'escalated_human' | 'repeat_contact';
+  turns: number;
+  noisy: boolean;
+  avg_ttfr_ms: number;
+  timestamp: string;
+}
+
+export interface FcrMetricsState {
+  totalContacts: number;
+  firstContactResolved: number;
+  pendingStaffApproval: number;
+  escalatedToHuman: number;
+  repeatContacts: number;
+  recentSessions: FcrSessionRecord[];
+}
+
+export interface NoiseBenchmarkResult {
+  ran_at: string;
+  quiet_avg_ttfr_ms: number;
+  noise_avg_ttfr_ms: number;
+  noise_p95_ttfr_ms: number;
+  noise_avg_total_ms: number;
+  sub_second_passed: boolean;
+  turns_tested: number;
 }
 
 export type VoiceTonePreset =

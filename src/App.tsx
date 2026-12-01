@@ -31,17 +31,25 @@ import {
   reviewApprovalInLedger,
 } from './engine/ledger';
 import {
+  pingCrmApi,
+  syncApprovalViaCrmApi,
+  syncToolViaCrmApi,
+} from './engine/crmClient';
+import {
   buildLocalPostCallSummary,
   runLocalPrototypeTurn,
 } from './engine/localFallback';
 import {
   ActionLogEntry,
+  CrmApiStatus,
+  FcrMetricsState,
   ImpactAssumptions,
   IntentType,
   LatencyRecord,
   LiveUnderstanding,
   MockLedgerState,
   NavTab,
+  NoiseBenchmarkResult,
   OffensiveModerationConfig,
   PostCallSummary,
   SentimentType,
@@ -143,6 +151,32 @@ export default function App() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const [ledger, setLedger] = useState<MockLedgerState>(() => createInitialLedger());
+  const [crmStatus, setCrmStatus] = useState<CrmApiStatus>({
+    connected: false,
+    mode: 'serverless_rest',
+    endpoint: '/api/crm',
+    last_latency_ms: null,
+    last_checked_at: null,
+    total_api_calls: 0,
+  });
+  const [fcrMetrics, setFcrMetrics] = useState<FcrMetricsState>(() => {
+    try {
+      const saved = localStorage.getItem('vaanidesk_fcr_metrics_v1');
+      if (saved) return JSON.parse(saved) as FcrMetricsState;
+    } catch {
+      // ignore storage errors
+    }
+    return {
+      totalContacts: 0,
+      firstContactResolved: 0,
+      pendingStaffApproval: 0,
+      escalatedToHuman: 0,
+      repeatContacts: 0,
+      recentSessions: [],
+    };
+  });
+  const [noiseBenchmark, setNoiseBenchmark] = useState<NoiseBenchmarkResult | null>(null);
+  const [benchmarkRunning, setBenchmarkRunning] = useState<boolean>(false);
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [understanding, setUnderstanding] = useState<LiveUnderstanding>(() =>
     createInitialUnderstanding()
@@ -155,6 +189,26 @@ export default function App() {
   const [csatRatings, setCsatRatings] = useState<number[]>([5, 4, 5]);
   const [postCallSummary, setPostCallSummary] = useState<PostCallSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState<boolean>(false);
+
+  useEffect(() => {
+    pingCrmApi().then((status) => setCrmStatus(status));
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('vaanidesk_fcr_metrics_v1', JSON.stringify(fcrMetrics));
+    } catch {
+      // ignore storage errors
+    }
+  }, [fcrMetrics]);
+
+  const handlePingCrm = useCallback(async () => {
+    const status = await pingCrmApi();
+    setCrmStatus((prev) => ({
+      ...status,
+      total_api_calls: prev.total_api_calls + 1,
+    }));
+  }, []);
 
   // Voice Personalization & Offensive Reply Logic state
   const [voicePersonalization, setVoicePersonalization] = useState<VoicePersonalization>(
@@ -771,6 +825,8 @@ export default function App() {
             ttfr_ms: ttfrMs,
             total_ms: totalClientMs,
             barge_in: isBargeIn,
+            noisy: environmentRef.current.isNoisy,
+            environment: environmentRef.current.id,
             timestamp: nowTimestamp(),
           },
         ]);
@@ -1236,12 +1292,18 @@ export default function App() {
     setDemoRunning(false);
   };
 
-  const handleApprove = (approvalId: string) => {
-    const { ledger: nextLedger, logEntry } = reviewApprovalInLedger(
-      ledgerRef.current,
-      approvalId,
-      'APPROVED'
-    );
+  const handleApprove = async (approvalId: string) => {
+    const synced = await syncApprovalViaCrmApi(ledgerRef.current, approvalId, 'APPROVED');
+    const nextLedger = synced.ledger;
+    const logEntry = synced.logEntry;
+    setCrmStatus((prev) => ({
+      ...prev,
+      connected: synced.mode !== 'local_fallback',
+      mode: synced.mode,
+      last_latency_ms: synced.latencyMs,
+      last_checked_at: nowTimestamp(),
+      total_api_calls: prev.total_api_calls + 1,
+    }));
     setLedger(nextLedger);
     ledgerRef.current = nextLedger;
     setActionLogs((prev) => [logEntry, ...prev]);
@@ -1251,7 +1313,7 @@ export default function App() {
         id: `SYS-${Date.now()}`,
         turn_number: turnCountRef.current,
         role: 'system',
-        original_text: `Frontline Supervisor APPROVED ${approvalId}: Outgoing calls & mobile data unbarred on mock ledger for 9876543210 (KB-001).`,
+        original_text: `Frontline Supervisor APPROVED ${approvalId} via CRM API (${synced.latencyMs}ms): Outgoing calls & mobile data unbarred for 9876543210 (KB-001).`,
         english_gloss: '',
         language_tag: 'Oversight',
         timestamp: nowTimestamp(),
@@ -1259,12 +1321,18 @@ export default function App() {
     ]);
   };
 
-  const handleReject = (approvalId: string) => {
-    const { ledger: nextLedger, logEntry } = reviewApprovalInLedger(
-      ledgerRef.current,
-      approvalId,
-      'REJECTED'
-    );
+  const handleReject = async (approvalId: string) => {
+    const synced = await syncApprovalViaCrmApi(ledgerRef.current, approvalId, 'REJECTED');
+    const nextLedger = synced.ledger;
+    const logEntry = synced.logEntry;
+    setCrmStatus((prev) => ({
+      ...prev,
+      connected: synced.mode !== 'local_fallback',
+      mode: synced.mode,
+      last_latency_ms: synced.latencyMs,
+      last_checked_at: nowTimestamp(),
+      total_api_calls: prev.total_api_calls + 1,
+    }));
     setLedger(nextLedger);
     ledgerRef.current = nextLedger;
     setActionLogs((prev) => [logEntry, ...prev]);
@@ -1274,7 +1342,7 @@ export default function App() {
         id: `SYS-${Date.now()}`,
         turn_number: turnCountRef.current,
         role: 'system',
-        original_text: `Frontline Supervisor REJECTED ${approvalId}: Account remains barred pending billing audit.`,
+        original_text: `Frontline Supervisor REJECTED ${approvalId} via CRM API (${synced.latencyMs}ms): Account remains barred pending billing audit.`,
         english_gloss: '',
         language_tag: 'Oversight',
         timestamp: nowTimestamp(),
@@ -1382,10 +1450,132 @@ export default function App() {
     }
   }, [transcript]);
 
+  const handleRunNoiseBenchmark = useCallback(async () => {
+    setBenchmarkRunning(true);
+    try {
+      const benchLedger = createInitialLedger();
+      const quietTtfrs: number[] = [];
+      const noiseTtfrs: number[] = [];
+      const noiseTotals: number[] = [];
+
+      const quietQueries = [
+        'Mera number 9876543210 hai, bill status check karo.',
+        'Hello, internet complaint NW-88321 status kya hai?',
+      ];
+      for (const q of quietQueries) {
+        const t0 = performance.now();
+        const res = runLocalPrototypeTurn({
+          utterance: q,
+          ledger: benchLedger,
+          activeMobile: '9876543210',
+          preferredLanguage: 'Hinglish',
+          offensiveConfig: offensiveConfigRef.current,
+          offensiveStrikes: 0,
+          unresolvedTurns: 0,
+        });
+        await syncToolViaCrmApi(benchLedger, 'lookup_account', { mobile_number: '9876543210' });
+        quietTtfrs.push(Math.max(res.latency.ttfr_ms, Math.round(performance.now() - t0)));
+      }
+
+      handleEnvironmentChange('street');
+      const noiseQueries = [
+        'Hello, mera internet 3 din se kaam nahi kar raha hai!',
+        'Naan already bill kattitten TXN-7741 amount 2990.72 date 05-Nov-2026.',
+      ];
+      for (const q of noiseQueries) {
+        const t0 = performance.now();
+        const res = runLocalPrototypeTurn({
+          utterance: q,
+          ledger: benchLedger,
+          activeMobile: '9876543210',
+          preferredLanguage: 'auto',
+          offensiveConfig: offensiveConfigRef.current,
+          offensiveStrikes: 0,
+          unresolvedTurns: 0,
+        });
+        const apiOut = await syncToolViaCrmApi(benchLedger, 'verify_payment', {
+          mobile_number: '9876543210',
+          transaction_id: 'TXN-7741',
+          amount: 2990.72,
+          date: '05-Nov-2026',
+        });
+        setCrmStatus((prev) => ({
+          ...prev,
+          connected: apiOut.mode !== 'local_fallback',
+          mode: apiOut.mode,
+          last_latency_ms: apiOut.latencyMs,
+          last_checked_at: nowTimestamp(),
+          total_api_calls: prev.total_api_calls + 1,
+        }));
+        const total = Math.round(performance.now() - t0);
+        noiseTtfrs.push(res.latency.ttfr_ms);
+        noiseTotals.push(total);
+      }
+      handleEnvironmentChange('quiet');
+
+      const avg = (arr: number[]) =>
+        arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : 0;
+      const sortedNoise = [...noiseTtfrs].sort((a, b) => a - b);
+      const p95 = sortedNoise[Math.max(0, Math.ceil(sortedNoise.length * 0.95) - 1)] || 0;
+
+      setNoiseBenchmark({
+        ran_at: nowTimestamp(),
+        quiet_avg_ttfr_ms: avg(quietTtfrs),
+        noise_avg_ttfr_ms: avg(noiseTtfrs),
+        noise_p95_ttfr_ms: p95,
+        noise_avg_total_ms: avg(noiseTotals),
+        sub_second_passed: p95 < 1000 && avg(noiseTotals) < 1000,
+        turns_tested: quietQueries.length + noiseQueries.length,
+      });
+    } finally {
+      setBenchmarkRunning(false);
+    }
+  }, [handleEnvironmentChange]);
+
   const handleEndCallAndSummarize = () => {
     stopMic();
     handleInterruptSpeech();
     handleEnvironmentChange('quiet');
+    if (transcript.length > 0) {
+      const activeMob = understandingRef.current.entities.mobile_number || '9876543210';
+      const hasEsc = ledgerRef.current.escalations.length > 0;
+      const hasPending = ledgerRef.current.approvals.some((a) => a.status === 'PENDING');
+      const isRepeat = fcrMetrics.recentSessions.some((s) => s.mobile_number === activeMob);
+      const outcome: FcrMetricsState['recentSessions'][number]['outcome'] = hasEsc
+        ? 'escalated_human'
+        : hasPending
+          ? 'pending_staff_approval'
+          : isRepeat
+            ? 'repeat_contact'
+            : 'resolved_first_contact';
+      const avgTtfr =
+        latencies.length > 0
+          ? Math.round(latencies.reduce((s, r) => s + r.ttfr_ms, 0) / latencies.length)
+          : 0;
+      const hadNoise = latencies.some((l) => l.noisy);
+
+      setFcrMetrics((prev) => ({
+        totalContacts: prev.totalContacts + 1,
+        firstContactResolved:
+          prev.firstContactResolved + (outcome === 'resolved_first_contact' ? 1 : 0),
+        pendingStaffApproval:
+          prev.pendingStaffApproval + (outcome === 'pending_staff_approval' ? 1 : 0),
+        escalatedToHuman: prev.escalatedToHuman + (outcome === 'escalated_human' ? 1 : 0),
+        repeatContacts: prev.repeatContacts + (outcome === 'repeat_contact' ? 1 : 0),
+        recentSessions: [
+          {
+            session_id: `CALL-${Date.now()}`,
+            mobile_number: activeMob,
+            outcome,
+            turns: turnCountRef.current || transcript.length,
+            noisy: hadNoise,
+            avg_ttfr_ms: avgTtfr,
+            timestamp: nowTimestamp(),
+          },
+          ...prev.recentSessions,
+        ].slice(0, 20),
+      }));
+    }
     setActiveTab('impact');
     handleGenerateSummary();
   };
@@ -1595,10 +1785,30 @@ export default function App() {
             postCallSummary={postCallSummary}
             summaryLoading={summaryLoading}
             onGenerateSummary={handleGenerateSummary}
+            fcrMetrics={fcrMetrics}
+            onResetFcr={() =>
+              setFcrMetrics({
+                totalContacts: 0,
+                firstContactResolved: 0,
+                pendingStaffApproval: 0,
+                escalatedToHuman: 0,
+                repeatContacts: 0,
+                recentSessions: [],
+              })
+            }
+            noiseBenchmark={noiseBenchmark}
+            benchmarkRunning={benchmarkRunning}
+            onRunNoiseBenchmark={handleRunNoiseBenchmark}
           />
         )}
 
-        {activeTab === 'ledger' && <LedgerView ledger={ledger} />}
+        {activeTab === 'ledger' && (
+          <LedgerView
+            ledger={ledger}
+            crmStatus={crmStatus}
+            onPingCrm={handlePingCrm}
+          />
+        )}
 
         {activeTab === 'kb' && <KnowledgeBaseView />}
       </main>

@@ -1,22 +1,66 @@
 import React from 'react';
+import { RefreshCw } from 'lucide-react';
 import { KNOWLEDGE_BASE } from '../data/seed';
-import { MockLedgerState } from '../types';
+import { CrmApiStatus, MockLedgerState } from '../types';
 
-export const LedgerView: React.FC<{ ledger: MockLedgerState }> = ({ ledger }) => {
+export const LedgerView: React.FC<{
+  ledger: MockLedgerState;
+  crmStatus?: CrmApiStatus;
+  onPingCrm?: () => void;
+}> = ({ ledger, crmStatus, onPingCrm }) => {
   const accounts = Object.values(ledger.accounts);
   const complaints = Object.values(ledger.complaints);
   const transactions = Object.values(ledger.transactions);
 
+  const modeLabel =
+    crmStatus?.mode === 'external_crm'
+      ? 'Live External CRM/Billing API'
+      : crmStatus?.mode === 'serverless_rest'
+        ? 'Live Serverless CRM REST (/api/crm)'
+        : 'Local Ledger Fallback';
+
   return (
     <div className="max-w-[1440px] mx-auto px-6 py-6 space-y-6">
-      <div className="border-b border-slate-200 pb-4">
-        <h1 className="text-xl font-bold text-slate-900">
-          In-Memory Mock Telecom Ledger
-        </h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Free test seed data only (no real customer records). Every tool call and staff
-          approval mutates this ledger live.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">
+            Live CRM &amp; Billing API Ledger
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Connected via REST adapter (<span className="font-mono">{crmStatus?.endpoint || '/api/crm'}</span>). Every tool call and staff approval syncs with the CRM/Billing API.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-xs">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                crmStatus?.connected ? 'bg-emerald-500' : 'bg-amber-500'
+              }`}
+            />
+            <span className="font-semibold text-slate-800">{modeLabel}</span>
+            {crmStatus?.last_latency_ms != null && (
+              <span className="font-mono text-slate-500">
+                · {crmStatus.last_latency_ms}ms
+              </span>
+            )}
+            {typeof crmStatus?.total_api_calls === 'number' && (
+              <span className="font-mono text-slate-500">
+                · {crmStatus.total_api_calls} calls
+              </span>
+            )}
+          </div>
+          {onPingCrm && (
+            <button
+              type="button"
+              onClick={onPingCrm}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Ping CRM API
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Accounts Table */}
